@@ -7,7 +7,6 @@ pub struct CopilotIntegration;
 
 impl CopilotIntegration {
     pub fn generate_commit_message(project_tree: &str, diff: &str) -> Result<String> {
-        // Try Copilot CLI first
         let copilot_message = Self::try_copilot(&project_tree, &diff);
         
         if let Ok(msg) = copilot_message {
@@ -16,7 +15,6 @@ impl CopilotIntegration {
             }
         }
 
-        // Fallback to analyzer if Copilot fails or returns empty
         let analyzed = DiffAnalyzer::analyze(diff);
         Ok(analyzed)
     }
