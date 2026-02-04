@@ -6,7 +6,6 @@ mod tui;
 
 use anyhow::Result;
 use clap::Parser;
-use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]

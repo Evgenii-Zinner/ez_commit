@@ -1,61 +1,173 @@
-# Design Document: ez_commit
+# ez_commit
 
-**Status:** Draft | **Author:** Evgenii Zinner | **Language:** Rust
+**Interactive CLI tool for generating conventional commit messages with AI assistance.**
 
-## 1. Overview
-`ez_commit` is a CLI tool designed to replace the manual `git add` and `git commit -m "..."` loop. It provides an interactive interface for staging files and utilizes GitHub Copilot’s LLM capabilities to generate high-quality, context-aware commit messages based on code changes and project structure.
+A simple, fast, and human-in-the-loop commit workflow. Select files, let AI analyze your changes, review the message, and commit—all from the terminal.
 
-## 2. Goals & Non-Goals
-### Goals
-- **Selective Staging:** Interactive TUI to pick files (like `git add -p` but for whole files).
-- **AI Intelligence:** Use GitHub Copilot to understand *what* changed.
-- **Conventional Commits:** Enforce `feat:`, `fix:`, `chore:`, etc.
-- **Human-in-the-loop:** Always allow manual editing before the final commit.
+## Features
 
-### Non-Goals
-- Full Git GUI (not a replacement for `gitui` or `lazygit`).
-- Managing branches or remotes.
+✨ **Interactive file selection** - TUI-based multi-select of changed files  
+🤖 **AI-powered messages** - GitHub Copilot integration for smart commit messages  
+📝 **Conventional Commits** - Automatically formats to `type(scope): description`  
+✏️ **Manual review** - Edit the generated message before committing  
+⚡ **Fallback analyzer** - Works without Copilot with built-in smart analysis  
+🔍 **Verbose mode** - Debug details with `-v` flag  
 
-## 3. User Journey
-1. **Initialize:** User runs `ez_commit`.
-2. **Select:** A TUI list shows "Modified", "Deleted", and "Untracked" files.
-   - User toggles files using `Space`.
-   - User can press `a` to select all.
-3. **Analyze:** 
-   - Tool stages selected files internally and generates a diff.
-   - Tool reads the project tree to give Copilot context on where the changes sit.
-   - Tool calls GitHub Copilot CLI with a specialized prompt.
-4. **Review:** The generated message opens in the user’s `$EDITOR`.
-5. **Commit:** Upon saving and closing, the tool executes `git commit -m "<message>"`.
+## Quick Start
 
-## 4. Architecture & Technical Stack
+```bash
+# Build
+cargo build --release
 
-### A. Git Integration (`git2-rs` or CLI Wrapper)
-- **Decision:** Use a mix of `git2` (for fast status/diff) and `std::process::Command` (for the final commit to respect user hooks/configs).
-- **Context Gathering:** 
-  - `git diff --cached`: To get the actual code changes.
-  - `tree` or a recursive file walk (excluding `.git`, `node_modules`, etc.) to provide "Project Tree" context to the AI.
+# Run
+./target/release/ez_commit
 
-### B. TUI Layer (`ratatui` + `crossterm`)
-- A simple stateful list for file selection.
-- Multi-select capability with visual indicators (`[x]`).
+# With verbose output
+./target/release/ez_commit -v
+```
 
-### C. AI Integration (GitHub Copilot CLI)
-- **Mechanism:** The tool will wrap `gh copilot explain` or use the `copilot-sdk-rust`.
-- **Prompt Engineering:**
-  ```text
-  Generate a conventional commit message for the following diff.
-  Project Structure: {tree_structure}
-  Diff: {diff_content}
-  Format: <type>(<scope>): <description>
-  Keep it concise.
-  Answer should contain ONLY commit message
-  ```
+## Usage
 
-### D. Editor Integration (`edit` crate)
-- Uses the `edit` crate to find the user's default editor (`$EDITOR`, `$VISUAL`, or fallback to `vi`).
-- Creates a temporary file `COMMIT_EDITMSG` with the AI's suggestion for the user to modify.
+1. **Select files** - Arrow keys to navigate, Space to toggle, Enter to confirm
+2. **Review message** - AI generates a commit message with summary + bullet points
+3. **Edit (optional)** - Your editor opens for final tweaks
+4. **Commit** - Changes are committed with your reviewed message
 
-## 5. Implementation Details
-- **Error Handling:** If Copilot is not authenticated, fallback to a blank editor with a warning.
-- **Performance:** Diff generation should be limited to a specific character count to avoid blowing out LLM context windows.
+### Example Workflow
+
+```
+🚀 ez_commit v0.1.0
+
+📝 Found 3 file(s) with changes
+  • src/main.rs
+  • src/ai.rs
+  • src/analyzer.rs
+
+→ Select files to commit
+
+✓ 2 file(s) selected
+
+⚙️  Analyzing changes... done
+
+🤖 Generating commit message... done
+
+📄 Generated commit message:
+  feat(ai): add support for detailed messages
+  - Enhanced prompt structure
+  - Improved extraction logic
+
+✏️  Opening editor for review...
+
+✅ Commit created successfully!
+```
+
+## Architecture
+
+### Modules
+
+- **git.rs** - Git operations (status, diff, staging, commits)
+- **tui.rs** - Interactive terminal UI for file selection
+- **ai.rs** - Copilot CLI integration with smart extraction
+- **analyzer.rs** - Fallback analyzer (works without Copilot)
+- **editor.rs** - Opens user's editor for message review
+- **main.rs** - Orchestrates the workflow
+
+### Workflow
+
+```
+Git Status → TUI Selection → Diff Analysis → AI Message → Editor Review → Commit
+```
+
+## Requirements
+
+- **Rust 1.70+** (build time only)
+- **Git** installed
+- **GitHub Copilot CLI** (optional, uses fallback if unavailable)
+
+### GitHub Copilot Setup (Optional)
+
+For AI-powered messages, install the new Copilot CLI:
+
+```bash
+# macOS
+brew install gh-copilot
+
+# Windows (winget)
+winget install GitHub.Copilot.CLI
+
+# Verify
+copilot --version
+```
+
+See: https://github.com/github/copilot-cli
+
+## Options
+
+```
+USAGE:
+    ez_commit [OPTIONS]
+
+OPTIONS:
+    -d, --diff-limit <DIFF_LIMIT>      Limit diff size (chars) [default: 5000]
+    -t, --tree-depth <TREE_DEPTH>      Max depth for project tree [default: 3]
+    -v, --verbose                      Show debug output
+    -h, --help                         Print help
+```
+
+## Commit Message Format
+
+Generated messages follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+feat(scope): short description (max 72 chars)
+
+- What was changed and why
+- Another change
+- Reason for change
+```
+
+### Types
+
+- `feat` - New feature
+- `fix` - Bug fix
+- `refactor` - Code restructuring
+- `chore` - Maintenance (deps, docs, config)
+- `test` - Adding tests
+- `style` - Formatting changes
+- `docs` - Documentation updates
+
+## How It Works
+
+### With GitHub Copilot
+
+1. Analyzes your diff and project structure
+2. Sends to Copilot with structured prompt
+3. Extracts clean message from response using markers
+4. Falls back to analyzer if Copilot unavailable
+
+### Without Copilot (Fallback)
+
+Smart analyzer detects:
+- **Change type** from diff patterns (feat/fix/refactor/etc.)
+- **Scope** from modified file paths
+- **Description** from context (function names, imports, etc.)
+
+## Dependencies
+
+All dependencies use permissive licenses (MIT or Apache 2.0):
+
+- `git2` - Git library
+- `ratatui` - Terminal UI framework
+- `crossterm` - Cross-platform terminal control
+- `clap` - CLI argument parsing
+- `log` / `env_logger` - Logging
+- `tokio` - Async runtime
+- `anyhow` / `thiserror` - Error handling
+- `serde` / `serde_json` - Serialization
+- `tempfile` - Temporary file handling
+
+## License
+
+MIT License - See [LICENSE](LICENSE) file
+
+Copyright (c) 2025 Evgenii Zinner

@@ -67,6 +67,14 @@ cargo run -- <args>
 5. User reviews/edits in `$EDITOR`
 6. Tool executes final commit respecting git hooks
 
+## Implementation Notes
+
+### Git Diff Extraction
+- Uses `git diff` command-line tool for reliable diff retrieval
+- Extracts actual code changes (not just file names) for AI context
+- Each file diff is clearly marked with `=== filename ===` header
+- Diff size is limited before sending to Copilot to avoid context overflow
+
 ## Key Conventions & Decisions
 
 ### Commit Message Format
@@ -89,6 +97,34 @@ cargo run -- <args>
 - `ratatui` + `crossterm` for TUI
 - `edit` crate for editor integration
 - Copilot SDK (via CLI or Rust binding)
+
+## Commit Message Generation
+
+### Smart Multi-Layer Approach
+1. **Copilot CLI (if available)**
+   - Requests conventional commit with **summary + detailed body**
+   - First line: `<type>(<scope>): <description>` (max 72 chars)
+   - Blank line
+   - Body: Bullet-point list of changes with reasons
+   - Uses marker-based extraction: `[COMMIT_MESSAGE_START]...[COMMIT_MESSAGE_END]`
+   - Automatically filters out explanations and reasoning
+
+2. **Built-in Analyzer (fallback)**
+   - Analyzes diff patterns (additions, removals, file types)
+   - Detects change type: feat, fix, refactor, chore, test, docs
+   - Identifies scope from file names
+   - Generates description based on context
+   - Instant results, no external dependencies
+
+### Commit Message Format
+```
+feat(module): add new feature
+
+- Implemented X functionality for Y reason
+- Refactored Z to improve performance
+- Added tests for edge cases
+- Updated documentation
+```
 
 ## Notes for Implementers
 
