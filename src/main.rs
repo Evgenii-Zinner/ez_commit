@@ -1,4 +1,5 @@
 mod ai;
+mod analyzer;
 mod editor;
 mod git;
 mod tui;
@@ -107,7 +108,7 @@ fn main() -> Result<()> {
     };
 
     // Generate commit message
-    info!("Generating commit message with Copilot...");
+    info!("Generating commit message...");
     let generated_message = ai::CopilotIntegration::generate_commit_message(&tree, &diff)?;
     info!("✓ Generated: {}", generated_message);
 
