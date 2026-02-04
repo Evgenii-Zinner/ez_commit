@@ -1,23 +1,16 @@
-use log::debug;
-
 pub struct DiffAnalyzer;
 
 impl DiffAnalyzer {
     pub fn analyze(diff: &str) -> String {
-        debug!("Analyzing diff ({} bytes)", diff.len());
-
         let change_type = Self::detect_change_type(diff);
         let scope = Self::detect_scope(diff);
         let description = Self::generate_description(diff, &change_type);
 
-        let message = if let Some(scope) = scope {
+        if let Some(scope) = scope {
             format!("{}({}): {}", change_type, scope, description)
         } else {
             format!("{}: {}", change_type, description)
-        };
-
-        debug!("Generated message: {}", message);
-        message
+        }
     }
 
     fn detect_change_type(diff: &str) -> String {
@@ -93,7 +86,6 @@ impl DiffAnalyzer {
 
         for (pattern, scope) in &file_patterns {
             if diff.contains(pattern) {
-                debug!("Detected scope: {}", scope);
                 return Some(scope.to_string());
             }
         }

@@ -7,20 +7,16 @@ pub struct CopilotIntegration;
 
 impl CopilotIntegration {
     pub fn generate_commit_message(project_tree: &str, diff: &str) -> Result<String> {
-        debug!("Attempting to generate commit message");
-
         // Try Copilot CLI first
         let copilot_message = Self::try_copilot(&project_tree, &diff);
         
         if let Ok(msg) = copilot_message {
             if !msg.is_empty() {
-                debug!("✓ Using Copilot message");
                 return Ok(msg);
             }
         }
 
         // Fallback to analyzer if Copilot fails or returns empty
-        debug!("Copilot unavailable, using smart analyzer");
         let analyzed = DiffAnalyzer::analyze(diff);
         Ok(analyzed)
     }
@@ -34,13 +30,13 @@ impl CopilotIntegration {
              - First line: <type>(<scope>): <description> (max 72 chars)\n\
              - Blank line\n\
              - Body: Explain WHAT was changed and WHY, with bullet points\n\
-             - Use bullet points to list each change\n\
+             - Use bullet points to list each group of changes\n\
              - Types: feat, fix, chore, refactor, style, test, docs\n\n\
              Format your response EXACTLY like this:\n\
              [COMMIT_MESSAGE_START]\n\
              <type>(<scope>): <short description>\n\
              \n\
-             - <what was changed and why>\n\
+             - <where what was changed and why>\n\
              - <another change>\n\
              - <reason for change>\n\
              [COMMIT_MESSAGE_END]\n\n\
@@ -55,7 +51,6 @@ impl CopilotIntegration {
             .or_else(|_| Self::try_gh_copilot_command(&prompt))
             .unwrap_or_default();
 
-        // Extract message from markers
         let message = Self::extract_commit_message(&response);
 
         Ok(message)
