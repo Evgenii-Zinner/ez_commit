@@ -3,7 +3,6 @@ use log::debug;
 use std::env;
 use std::fs;
 use std::process::Command;
-use tempfile::NamedTempFile;
 
 pub struct EditorIntegration;
 
@@ -12,17 +11,24 @@ impl EditorIntegration {
         let editor = Self::get_editor();
         debug!("Using editor: {}", editor);
 
-        let temp_file = NamedTempFile::new()?;
-        debug!("Created temp file: {}", temp_file.path().display());
-        fs::write(temp_file.path(), initial_message)?;
+        // Create temp file with .txt extension so Windows recognizes it
+        let temp_dir = env::temp_dir();
+        let temp_path = temp_dir.join("ez_commit_msg.txt");
+        
+        debug!("Created temp file: {}", temp_path.display());
+        fs::write(&temp_path, initial_message)?;
 
         let mut cmd = Command::new(&editor);
-        cmd.arg(temp_file.path());
+        cmd.arg(&temp_path);
 
         debug!("Launching editor...");
         cmd.status()?;
 
-        let final_message = fs::read_to_string(temp_file.path())?;
+        let final_message = fs::read_to_string(&temp_path)?;
+        
+        // Clean up temp file
+        let _ = fs::remove_file(&temp_path);
+        
         debug!("Editor returned: {} bytes", final_message.len());
         Ok(final_message.trim().to_string())
     }
@@ -42,3 +48,4 @@ impl EditorIntegration {
         editor
     }
 }
+

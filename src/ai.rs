@@ -31,14 +31,20 @@ impl CopilotIntegration {
              Project Structure:\n{}\n\n\
              Changes:\n{}\n\n\
              Instructions:\n\
-             - Use format: <type>(<scope>): <description>\n\
-             - Types: feat, fix, chore, refactor, style, test, docs\n\
-             - Keep description concise (under 72 chars)\n\n\
-             IMPORTANT: Return your response in this format ONLY:\n\
+             - First line: <type>(<scope>): <description> (max 72 chars)\n\
+             - Blank line\n\
+             - Body: Explain WHAT was changed and WHY, with bullet points\n\
+             - Use bullet points to list each change\n\
+             - Types: feat, fix, chore, refactor, style, test, docs\n\n\
+             Format your response EXACTLY like this:\n\
              [COMMIT_MESSAGE_START]\n\
-             <type>(<scope>): <description>\n\
+             <type>(<scope>): <short description>\n\
+             \n\
+             - <what was changed and why>\n\
+             - <another change>\n\
+             - <reason for change>\n\
              [COMMIT_MESSAGE_END]\n\n\
-             Do NOT include any explanation, steps, or reasoning. Return ONLY the markers and message.",
+             Return ONLY the markers and message content. No explanations.",
             project_tree, diff
         );
 
@@ -49,40 +55,58 @@ impl CopilotIntegration {
             .or_else(|_| Self::try_gh_copilot_command(&prompt))
             .unwrap_or_default();
 
-        // Extract message from markers or use first line
+        // Extract message from markers
         let message = Self::extract_commit_message(&response);
 
         Ok(message)
     }
 
     fn extract_commit_message(response: &str) -> String {
-        // Try to extract from markers
+        // Try to extract from markers (including multi-line content)
         if let Some(start) = response.find("[COMMIT_MESSAGE_START]") {
             if let Some(end) = response.find("[COMMIT_MESSAGE_END]") {
                 if start < end {
                     let msg = response[start + "[COMMIT_MESSAGE_START]".len()..end]
                         .trim()
                         .to_string();
-                    if !msg.is_empty() {
-                        debug!("Extracted message from markers");
+                    if !msg.is_empty() && msg.len() > 4 {
+                        debug!("Extracted multi-line message from markers ({} chars)", msg.len());
                         return msg;
                     }
                 }
             }
         }
 
-        // Fallback: get first non-empty line that looks like a commit message
+        // Fallback: get first valid lines (up to a reasonable limit)
+        let mut lines = Vec::new();
         for line in response.lines() {
             let trimmed = line.trim();
-            if !trimmed.is_empty() 
-                && !trimmed.starts_with('[')
-                && !trimmed.starts_with('-')
-                && !trimmed.starts_with('#')
-                && !trimmed.starts_with('*')
-                && trimmed.len() > 4
-                && trimmed.len() < 150 {
-                debug!("Extracted first valid commit line");
-                return trimmed.to_string();
+            
+            // Stop at common delimiters
+            if trimmed.starts_with("---") || trimmed.starts_with("===") {
+                break;
+            }
+            
+            // Skip header-like lines but allow regular content
+            if trimmed.is_empty() {
+                if !lines.is_empty() && lines.len() > 1 {
+                    lines.push(""); // Preserve blank lines in body
+                }
+            } else if !trimmed.starts_with('[') && !trimmed.starts_with('#') {
+                lines.push(trimmed);
+            }
+            
+            // Stop after collecting a reasonable amount
+            if lines.len() > 20 {
+                break;
+            }
+        }
+
+        if !lines.is_empty() {
+            let result = lines.join("\n").trim().to_string();
+            if result.len() > 4 {
+                debug!("Extracted fallback message ({} chars)", result.len());
+                return result;
             }
         }
 
