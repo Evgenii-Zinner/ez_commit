@@ -6,7 +6,7 @@ mod tui;
 
 use anyhow::Result;
 use clap::Parser;
-use log::{debug, info, warn};
+use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -36,41 +36,36 @@ fn main() -> Result<()> {
             .init();
     } else {
         env_logger::Builder::from_default_env()
-            .filter_level(log::LevelFilter::Info)
+            .filter_level(log::LevelFilter::Warn)
             .format_timestamp(None)
             .init();
     }
 
-    info!("ez_commit v{}", env!("CARGO_PKG_VERSION"));
-    debug!("Verbose mode enabled");
-    debug!("Diff limit: {} chars, Tree depth: {}", args.diff_limit, args.tree_depth);
+    println!("\n🚀 ez_commit v{}\n", env!("CARGO_PKG_VERSION"));
 
     // Initialize git context
-    debug!("Initializing git context...");
     let git_ctx = git::GitContext::new()?;
-    info!("✓ Git repository found");
 
     // Get file statuses
-    debug!("Fetching git file statuses...");
     let files = git_ctx.get_file_status()?;
     
     if files.is_empty() {
-        warn!("No changes detected in working directory");
+        println!("\n✗ No changes detected");
         return Ok(());
     }
 
-    info!("Found {} file(s) with changes:", files.len());
+    println!("\n📝 Found {} file(s) with changes\n", files.len());
     for file in &files {
-        debug!("  - {} ({:?})", file.path.display(), file.status);
+        println!("  • {}", file.path.display());
     }
 
     // Show TUI for file selection
-    info!("Opening file selection UI...");
+    println!("\n→ Select files to commit (↑/↓ navigate, Space to toggle, Enter to confirm)\n");
     let mut selector = tui::FileSelector::new(files.clone());
     let selected_indices = selector.run()?;
 
     if selected_indices.is_empty() {
-        warn!("No files selected");
+        println!("\n✗ No files selected");
         return Ok(());
     }
 
@@ -79,58 +74,56 @@ fn main() -> Result<()> {
         .map(|&i| files[i].path.clone())
         .collect();
 
-    info!("Selected {} file(s) for commit:", selected_files.len());
+    println!("\n✓ {} file(s) selected for commit\n", selected_files.len());
     for file in &selected_files {
-        debug!("  - {}", file.display());
+        println!("  ✓ {}", file.display());
     }
 
     // Stage the selected files
-    debug!("Staging selected files...");
+    print!("\n⚙️  Staging files...");
+    std::io::Write::flush(&mut std::io::stdout())?;
     git_ctx.stage_files(&selected_files)?;
-    info!("✓ Files staged");
+    println!(" done\n");
 
     // Get diff and project tree for AI
-    debug!("Generating diff...");
+    print!("⚙️  Analyzing changes...");
+    std::io::Write::flush(&mut std::io::stdout())?;
     let diff = git_ctx.get_diff(&selected_files)?;
-    let diff_size = diff.len();
-    debug!("Diff size: {} bytes", diff_size);
-
-    debug!("Scanning project tree...");
     let tree = git_ctx.get_project_tree(args.tree_depth)?;
-    debug!("Project tree size: {} bytes", tree.len());
 
-    // Limit diff size
     let diff = if diff.len() > args.diff_limit {
-        warn!("Diff exceeds limit ({}), truncating to {} chars", diff_size, args.diff_limit);
         format!("{}...[truncated]", &diff[..args.diff_limit])
     } else {
         diff
     };
+    println!(" done\n");
 
     // Generate commit message
-    info!("Generating commit message...");
+    print!("🤖 Generating commit message...");
+    std::io::Write::flush(&mut std::io::stdout())?;
     let generated_message = ai::CopilotIntegration::generate_commit_message(&tree, &diff)?;
-    info!("✓ Generated: {}", generated_message);
+    println!(" done\n");
+
+    println!("📄 Generated commit message:\n");
+    println!("  {}\n", generated_message.replace('\n', "\n  "));
 
     // Let user edit the message
-    info!("Opening editor for commit message review...");
+    println!("✏️  Opening editor for review...\n");
     let final_message = editor::EditorIntegration::edit_message(&generated_message)?;
 
     if final_message.is_empty() {
-        warn!("Commit message is empty. Aborting.");
+        println!("✗ Commit message is empty. Aborting.");
         return Ok(());
     }
 
-    if final_message != generated_message {
-        debug!("User modified commit message");
-    }
-
     // Commit
-    info!("Committing changes...");
+    print!("📤 Creating commit...");
+    std::io::Write::flush(&mut std::io::stdout())?;
     git_ctx.commit(&final_message)?;
+    println!(" done\n");
 
-    info!("✓ Commit created successfully!");
-    info!("Message: {}", final_message);
+    println!("✅ Commit created successfully!\n");
+    println!("Message:\n  {}\n", final_message.replace('\n', "\n  "));
 
     Ok(())
 }

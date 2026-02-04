@@ -34,8 +34,6 @@ impl GitContext {
             let path = PathBuf::from(entry.path().unwrap_or(""));
             let flags = entry.status();
 
-            debug!("File: {}, Flags: {:?}", path.display(), flags);
-
             let file_state = if flags.contains(Status::WT_DELETED) {
                 Some(FileState::Deleted)
             } else if flags.contains(Status::WT_MODIFIED) {
@@ -64,9 +62,6 @@ impl GitContext {
         let mut diff = String::new();
 
         for file_path in staged_files {
-            // Use git command directly - simpler and more reliable
-            debug!("Getting diff for: {}", file_path.display());
-            
             let git_diff = self.get_diff_via_git(&file_path)?;
             
             if !git_diff.is_empty() {
@@ -88,11 +83,6 @@ impl GitContext {
 
         if output.status.success() {
             let stdout = String::from_utf8(output.stdout)?;
-            if stdout.is_empty() {
-                debug!("No staged changes for {}", file_path.display());
-            } else {
-                debug!("Got {} bytes of diff for {}", stdout.len(), file_path.display());
-            }
             Ok(stdout)
         } else {
             let stderr = String::from_utf8(output.stderr)?;

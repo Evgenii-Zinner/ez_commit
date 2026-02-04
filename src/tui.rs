@@ -5,7 +5,6 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use log::debug;
 use ratatui::{
     backend::CrosstermBackend,
     layout::{Alignment, Constraint, Direction, Layout},
@@ -40,9 +39,7 @@ impl FileSelector {
         let backend = CrosstermBackend::new(stdout);
         let mut terminal = Terminal::new(backend)?;
 
-        debug!("TUI initialized, entering UI loop with {} files", self.files.len());
         let result = self.ui_loop(&mut terminal)?;
-        debug!("TUI loop exited, {} files selected", result.len());
 
         execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
         disable_raw_mode()?;
@@ -61,31 +58,24 @@ impl FileSelector {
                     if key.kind == KeyEventKind::Press {
                         match key.code {
                             KeyCode::Up => {
-                                debug!("Up arrow pressed");
                                 self.previous();
                             }
                             KeyCode::Down => {
-                                debug!("Down arrow pressed");
                                 self.next();
                             }
                             KeyCode::Char(' ') => {
-                                debug!("Space pressed, toggling selection at index {}", self.selected);
                                 self.toggle_selected();
                             }
                             KeyCode::Char('a') | KeyCode::Char('A') => {
-                                debug!("Select all triggered");
                                 self.select_all();
                             }
                             KeyCode::Char('d') | KeyCode::Char('D') => {
-                                debug!("Deselect all triggered");
                                 self.deselect_all();
                             }
                             KeyCode::Enter => {
-                                debug!("Enter pressed, exiting TUI");
                                 break;
                             }
                             KeyCode::Esc => {
-                                debug!("Esc pressed, canceling selection");
                                 self.deselect_all();
                                 break;
                             }
