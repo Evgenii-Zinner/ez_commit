@@ -1,6 +1,15 @@
+//! Simple diff analyzer that generates a conventional commit string from a provided
+//! unified diff snippet. This module implements lightweight heuristics to detect a
+//! change type, scope, and a short description used as a fallback when AI is
+//! unavailable.
+
+/// Analyzer that inspects diffs and produces a conventional commit header.
 pub struct DiffAnalyzer;
 
 impl DiffAnalyzer {
+    /// Generate a conventional commit header string from `diff` content.
+    ///
+    /// Returns a string like `feat(scope): description` or `fix: description`.
     pub fn analyze(diff: &str) -> String {
         let change_type = Self::detect_change_type(diff);
         let scope = Self::detect_scope(diff);
@@ -13,9 +22,13 @@ impl DiffAnalyzer {
         }
     }
 
+    /// Heuristic to detect the change type (feat, fix, refactor, test, chore).
+    ///
+    /// The implementation counts added/removed lines and looks for common tokens
+    /// such as `test`, `.toml`, or `unwrap()` to infer the most likely type.
     fn detect_change_type(diff: &str) -> String {
         let lines: Vec<&str> = diff.lines().collect();
-        
+
         let mut added = 0;
         let mut removed = 0;
         let mut test_changes = false;
@@ -71,6 +84,7 @@ impl DiffAnalyzer {
         "chore".to_string()
     }
 
+    /// Detect a probable scope for the change based on file path patterns.
     fn detect_scope(diff: &str) -> Option<String> {
         let file_patterns = [
             (r"src/git\.rs", "git"),
@@ -81,7 +95,7 @@ impl DiffAnalyzer {
             (r"src/main\.rs", "main"),
             (r"Cargo\.toml", "deps"),
             (r"README\.md", "docs"),
-            (r"\.github/", "ci"),
+            (r"\\.github/", "ci"),
         ];
 
         for (pattern, scope) in &file_patterns {
@@ -93,6 +107,7 @@ impl DiffAnalyzer {
         None
     }
 
+    /// Create a short, human-friendly description for the detected change type.
     fn generate_description(diff: &str, change_type: &str) -> String {
         if change_type == "feat" {
             if diff.contains("fn ") || diff.contains("struct ") {

@@ -15,6 +15,8 @@ use ratatui::{
 };
 use std::io::Stdout;
 
+/// Terminal-based file selection UI used to pick which changed files should be
+/// included in the generated commit.
 pub struct FileSelector {
     files: Vec<FileStatus>,
     selected: usize,
@@ -22,6 +24,7 @@ pub struct FileSelector {
 }
 
 impl FileSelector {
+    /// Create a new `FileSelector` from a list of `FileStatus` values.
     pub fn new(files: Vec<FileStatus>) -> Self {
         let len = files.len();
         FileSelector {
@@ -31,6 +34,10 @@ impl FileSelector {
         }
     }
 
+    /// Run the interactive UI and return the indices of the selected files.
+    ///
+    /// The function switches the terminal into alternate screen mode and enables
+    /// raw input handling while the UI is active.
     pub fn run(&mut self) -> Result<Vec<usize>> {
         enable_raw_mode()?;
         let mut stdout = std::io::stdout();
@@ -51,30 +58,18 @@ impl FileSelector {
         loop {
             terminal.draw(|f| self.draw_ui(f))?;
 
-            // Set timeout for event polling
+            // Poll for events with a short timeout so the UI stays responsive.
             if crossterm::event::poll(std::time::Duration::from_millis(100))? {
                 if let Event::Key(key) = event::read()? {
-                    // Only process press events, not release events
+                    // Only process key press events.
                     if key.kind == KeyEventKind::Press {
                         match key.code {
-                            KeyCode::Up => {
-                                self.previous();
-                            }
-                            KeyCode::Down => {
-                                self.next();
-                            }
-                            KeyCode::Char(' ') => {
-                                self.toggle_selected();
-                            }
-                            KeyCode::Char('a') | KeyCode::Char('A') => {
-                                self.select_all();
-                            }
-                            KeyCode::Char('d') | KeyCode::Char('D') => {
-                                self.deselect_all();
-                            }
-                            KeyCode::Enter => {
-                                break;
-                            }
+                            KeyCode::Up => self.previous(),
+                            KeyCode::Down => self.next(),
+                            KeyCode::Char(' ') => self.toggle_selected(),
+                            KeyCode::Char('a') | KeyCode::Char('A') => self.select_all(),
+                            KeyCode::Char('d') | KeyCode::Char('D') => self.deselect_all(),
+                            KeyCode::Enter => break,
                             KeyCode::Esc => {
                                 self.deselect_all();
                                 break;
@@ -103,7 +98,6 @@ impl FileSelector {
             .constraints([Constraint::Min(5), Constraint::Length(3)])
             .split(size);
 
-        // File list
         let items: Vec<ListItem> = self
             .files
             .iter()
@@ -137,7 +131,6 @@ impl FileSelector {
 
         f.render_widget(list, chunks[0]);
 
-        // Help text
         let help = Paragraph::new(
             "↑/↓ navigate | Space toggle | a select all | d deselect all | Enter confirm | Esc cancel",
         )

@@ -1,14 +1,30 @@
+//! Integration layer for invoking GitHub Copilot CLI and extracting a conventional commit
+//! message from its output. This module attempts several possible local CLI invocations
+//! (in decreasing order of preference) and falls back to the built-in `DiffAnalyzer`
+//! when Copilot is unavailable or fails to produce a usable message.
+
 use crate::analyzer::DiffAnalyzer;
 use anyhow::Result;
 use log::debug;
 use std::process::Command;
 
+/// Thin wrapper for Copilot CLI usage and message extraction.
+///
+/// `CopilotIntegration` provides a single high-level entry point, `generate_commit_message`,
+/// which will try to obtain a high-quality conventional commit message from a Copilot
+/// invocation. If Copilot cannot be used (not installed, fails, or output is unusable),
+/// the module falls back to the deterministic `DiffAnalyzer`.
 pub struct CopilotIntegration;
 
 impl CopilotIntegration {
+    /// Generate a conventional commit message for the given `project_tree` and `diff`.
+    ///
+    /// This will first attempt to call local Copilot/`gh copilot` tooling and extract a
+    /// message wrapped between explicit markers. If no valid message is produced, the
+    /// fallback analyzer is used to build a sensible conventional commit string.
     pub fn generate_commit_message(project_tree: &str, diff: &str) -> Result<String> {
         let copilot_message = Self::try_copilot(&project_tree, &diff);
-        
+
         if let Ok(msg) = copilot_message {
             if !msg.is_empty() {
                 return Ok(msg);
@@ -19,6 +35,9 @@ impl CopilotIntegration {
         Ok(analyzed)
     }
 
+    /// Compose a structured prompt and attempt to call available Copilot CLIs.
+    ///
+    /// Returns the raw extracted commit message or an empty string on failure.
     fn try_copilot(project_tree: &str, diff: &str) -> Result<String> {
         let prompt = format!(
             "Generate a conventional commit message for the following changes.\n\
@@ -54,8 +73,11 @@ impl CopilotIntegration {
         Ok(message)
     }
 
+    /// Extract a commit message from a Copilot CLI response string.
+    ///
+    /// This prefers the explicit marker format `[COMMIT_MESSAGE_START]...` but falls
+    /// back to a heuristic extraction that picks sensible first lines from the response.
     fn extract_commit_message(response: &str) -> String {
-        // Try to extract from markers (including multi-line content)
         if let Some(start) = response.find("[COMMIT_MESSAGE_START]") {
             if let Some(end) = response.find("[COMMIT_MESSAGE_END]") {
                 if start < end {
@@ -70,26 +92,23 @@ impl CopilotIntegration {
             }
         }
 
-        // Fallback: get first valid lines (up to a reasonable limit)
+        // Heuristic: collect non-header lines up to a reasonable limit and return them.
         let mut lines = Vec::new();
         for line in response.lines() {
             let trimmed = line.trim();
-            
-            // Stop at common delimiters
+
             if trimmed.starts_with("---") || trimmed.starts_with("===") {
                 break;
             }
-            
-            // Skip header-like lines but allow regular content
+
             if trimmed.is_empty() {
                 if !lines.is_empty() && lines.len() > 1 {
-                    lines.push(""); // Preserve blank lines in body
+                    lines.push("");
                 }
             } else if !trimmed.starts_with('[') && !trimmed.starts_with('#') {
                 lines.push(trimmed);
             }
-            
-            // Stop after collecting a reasonable amount
+
             if lines.len() > 20 {
                 break;
             }
@@ -107,11 +126,10 @@ impl CopilotIntegration {
         String::new()
     }
 
+    /// Try calling the standalone `copilot` CLI with `--prompt`.
     fn try_copilot_command(prompt: &str) -> Result<String> {
         debug!("Trying: copilot --prompt ...");
-        let output = Command::new("copilot")
-            .args(&["--prompt", prompt])
-            .output()?;
+        let output = Command::new("copilot").args(&["--prompt", prompt]).output()?;
 
         if !output.status.success() {
             return Err(anyhow::anyhow!("copilot command failed"));
@@ -120,11 +138,10 @@ impl CopilotIntegration {
         Ok(String::from_utf8(output.stdout)?.trim().to_string())
     }
 
+    /// Try calling an alternative `copilot_cli explain` command.
     fn try_copilot_explain(prompt: &str) -> Result<String> {
         debug!("Trying: copilot_cli explain ...");
-        let output = Command::new("copilot_cli")
-            .args(&["explain", prompt])
-            .output()?;
+        let output = Command::new("copilot_cli").args(&["explain", prompt]).output()?;
 
         if !output.status.success() {
             return Err(anyhow::anyhow!("copilot_cli command failed"));
@@ -133,11 +150,10 @@ impl CopilotIntegration {
         Ok(String::from_utf8(output.stdout)?.trim().to_string())
     }
 
+    /// Try calling the GitHub CLI `gh copilot explain` command as a last resort.
     fn try_gh_copilot_command(prompt: &str) -> Result<String> {
         debug!("Trying: gh copilot explain ...");
-        let output = Command::new("gh")
-            .args(&["copilot", "explain", prompt])
-            .output()?;
+        let output = Command::new("gh").args(&["copilot", "explain", prompt]).output()?;
 
         if !output.status.success() {
             return Err(anyhow::anyhow!("gh copilot command failed"));

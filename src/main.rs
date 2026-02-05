@@ -1,3 +1,6 @@
+//! ez_commit - small driver that wires together the TUI, git helpers, editor and
+//! AI integration to provide an interactive commit flow.
+
 mod ai;
 mod analyzer;
 mod editor;
@@ -8,6 +11,7 @@ use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
 
+/// CLI arguments for the application.
 #[derive(Parser)]
 #[command(author, version, about = "Interactive commit helper with AI", long_about = None)]
 struct Args {
@@ -27,7 +31,7 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
 
-    // Initialize logging
+    // Initialize logging according to verbosity flag.
     if args.verbose {
         env_logger::Builder::from_default_env()
             .filter_level(log::LevelFilter::Debug)
@@ -42,12 +46,10 @@ fn main() -> Result<()> {
 
     println!("\n🚀 ez_commit v{}\n", env!("CARGO_PKG_VERSION"));
 
-    // Initialize git context
     let git_ctx = git::GitContext::new()?;
 
-    // Get file statuses
     let files = git_ctx.get_file_status()?;
-    
+
     if files.is_empty() {
         println!("\n✗ No changes detected");
         return Ok(());
@@ -58,7 +60,6 @@ fn main() -> Result<()> {
         println!("  • {}", file.path.display());
     }
 
-    // Show TUI for file selection
     println!("\n→ Select files to commit (↑/↓ navigate, Space to toggle, Enter to confirm)\n");
     let mut selector = tui::FileSelector::new(files.clone());
     let selected_indices = selector.run()?;
@@ -78,13 +79,11 @@ fn main() -> Result<()> {
         println!("  ✓ {}", file.display());
     }
 
-    // Stage the selected files
     print!("\n⚙️  Staging files...");
     std::io::Write::flush(&mut std::io::stdout())?;
     git_ctx.stage_files(&selected_files)?;
     println!(" done\n");
 
-    // Get diff and project tree for AI
     print!("⚙️  Analyzing changes...");
     std::io::Write::flush(&mut std::io::stdout())?;
     let diff = git_ctx.get_diff(&selected_files)?;
@@ -97,7 +96,6 @@ fn main() -> Result<()> {
     };
     println!(" done\n");
 
-    // Generate commit message
     print!("🤖 Generating commit message...");
     std::io::Write::flush(&mut std::io::stdout())?;
     let generated_message = ai::CopilotIntegration::generate_commit_message(&tree, &diff)?;
@@ -106,7 +104,6 @@ fn main() -> Result<()> {
     println!("📄 Generated commit message:\n");
     println!("  {}\n", generated_message.replace('\n', "\n  "));
 
-    // Let user edit the message
     println!("✏️  Opening editor for review...\n");
     let final_message = editor::EditorIntegration::edit_message(&generated_message)?;
 
@@ -115,7 +112,6 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    // Commit
     print!("📤 Creating commit...");
     std::io::Write::flush(&mut std::io::stdout())?;
     git_ctx.commit(&final_message)?;

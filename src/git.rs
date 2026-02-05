@@ -1,14 +1,22 @@
+//! Lightweight git helpers built on top of `git2` for status, diffs, staging,
+//! and committing. The module is intentionally small: it exposes the subset of
+//! operations needed by the TUI and AI integration.
+
 use anyhow::Result;
 use git2::{Repository, Status};
 use log::debug;
 use std::path::{Path, PathBuf};
 
+/// Representation of a repository file and its current state.
 #[derive(Debug, Clone)]
 pub struct FileStatus {
+    /// Path to the file relative to repository root.
     pub path: PathBuf,
+    /// Logical state used by the UI to drive selection and staging.
     pub status: FileState,
 }
 
+/// Logical states used to present file information to the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileState {
     Modified,
@@ -16,16 +24,23 @@ pub enum FileState {
     Untracked,
 }
 
+/// Small context object that holds an opened `git2::Repository` and exposes
+/// convenience methods used by the rest of the application.
 pub struct GitContext {
     repo: Repository,
 }
 
 impl GitContext {
+    /// Open the repository at the current working directory and return a new
+    /// `GitContext`.
     pub fn new() -> Result<Self> {
         let repo = Repository::open(".")?;
         Ok(GitContext { repo })
     }
 
+    /// Return a vector of `FileStatus` for files that are relevant (modified,
+    /// deleted, untracked). The function maps `git2::Status` flags to the
+    /// simpler `FileState` used by the TUI.
     pub fn get_file_status(&self) -> Result<Vec<FileStatus>> {
         let mut statuses = Vec::new();
         let status = self.repo.statuses(None)?;
@@ -58,12 +73,15 @@ impl GitContext {
         Ok(statuses)
     }
 
+    /// Build a combined diff string for the provided `staged_files`. Each file's
+    /// diff is separated with a `=== filename ===` header to make parsing and
+    /// prompting simpler for downstream code.
     pub fn get_diff(&self, staged_files: &[PathBuf]) -> Result<String> {
         let mut diff = String::new();
 
         for file_path in staged_files {
             let git_diff = self.get_diff_via_git(&file_path)?;
-            
+
             if !git_diff.is_empty() {
                 diff.push_str(&format!("\n=== {} ===\n", file_path.display()));
                 diff.push_str(&git_diff);
@@ -73,10 +91,12 @@ impl GitContext {
         Ok(diff)
     }
 
+    /// Execute `git diff --cached -- <file>` to obtain the staged diff for a
+    /// single file. Returns the stdout on success or an error containing stderr
+    /// if the git process failed.
     fn get_diff_via_git(&self, file_path: &PathBuf) -> Result<String> {
         use std::process::Command;
 
-        // Use --cached to get diff of staged changes
         let output = Command::new("git")
             .args(&["diff", "--cached", "--", file_path.to_str().unwrap_or("")])
             .output()?;
@@ -91,6 +111,8 @@ impl GitContext {
         }
     }
 
+    /// Walk the repository working tree up to `max_depth` and return a compact
+    /// textual representation suitable for inclusion in prompts.
     pub fn get_project_tree(&self, max_depth: usize) -> Result<String> {
         let mut tree = String::new();
         self.walk_directory(self.repo.workdir().unwrap(), &mut tree, 0, max_depth)?;
@@ -108,7 +130,7 @@ impl GitContext {
             return Ok(());
         }
 
-        // Skip hidden and common non-essential directories
+        // Common directories we don't want to include in the tree output.
         let skip_dirs = [".git", "node_modules", "target", ".idea", "dist", "build"];
 
         for entry in path.read_dir()? {
@@ -133,6 +155,8 @@ impl GitContext {
         Ok(())
     }
 
+    /// Stage the provided files in the index. This writes the index back to disk
+    /// but does not create a commit.
     pub fn stage_files(&self, files: &[PathBuf]) -> Result<()> {
         let mut index = self.repo.index()?;
 
@@ -144,6 +168,8 @@ impl GitContext {
         Ok(())
     }
 
+    /// Create a commit with the provided `message`. Uses the repository's
+    /// default signature and the current INDEX as the commit tree.
     pub fn commit(&self, message: &str) -> Result<()> {
         let signature = self.repo.signature()?;
         let tree_id = {
