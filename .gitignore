@@ -1,1 +1,52 @@
+# --- Rust/Cargo ---
+/target/
+**/target/
+
+# Cargo generated lockfile (optional for libraries)
+Cargo.lock
+
+# Binaries and build artifacts
+*.exe
+*.dll
+*.dylib
+*.so
+
+# Rust artifacts
+**/*.rlib
+**/*.rmeta
+**/*.dSYM/
+
+# VS Code
+.vscode/
+
+# JetBrains IDEs
+.idea/
+
+# Editor temporary files
+*.swp
+*~
+.DS_Store
+
+# Windows
+Thumbs.db
+
+# Logs
+*.log
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Misc
+*.tmp
+POST.md
+
+# GitHub Actions artifacts
+/.github/workflows/*
 /target
